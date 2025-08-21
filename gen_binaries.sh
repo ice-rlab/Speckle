@@ -94,8 +94,15 @@ else
    suffix="_r"
 fi
 
-benchmarks=$(basename -s .${input_type}.cmd --multiple $(pwd)/commands/${suite_type}/*."${input_type}".cmd)
+# benchmarks=$(basename -s .${input_type}.cmd --multiple $(pwd)/commands/${suite_type}/*."${input_type}".cmd)
+# benchmarks=$(basename -s .${input_type}.cmd --multiple $(pwd)/commands/${suite_type}/*."${input_type}".cmd)
+
+# Remove gcc because it does not compile:
+benchmarks=$(basename -s .${input_type}.cmd --multiple $(pwd)/commands/${suite_type}/*.${input_type}.cmd | grep -v '^502.gcc_r$')
+
 mkdir -p build;
+
+echo $benchmarks
 
 # compile the binaries
 if [ "$compileFlag" = true ]; then
@@ -107,6 +114,9 @@ if [ "$compileFlag" = true ]; then
    cp $build_dir/../${CONFIGFILE} $SPEC_DIR/config
    cp $build_dir/../${H_CONFIGFILE} $SPEC_DIR/config
    echo "Compiling target SPEC with config: ${CONFIGFILE}"
+   echo "cd $SPEC_DIR; . ./shrc; time runcpu --verbose 10 --config ${CONFIG} --size ${input_type} \
+      --action build ${suite_type} > ${build_dir}/${CONFIG}-${suite_type}-build.log"
+   
    cd $SPEC_DIR; . ./shrc; time runcpu --verbose 10 --config ${CONFIG} --size ${input_type} \
       --action build ${suite_type} > ${build_dir}/${CONFIG}-${suite_type}-build.log
    echo "Compiling host SPEC and generating inputs with config: ${H_CONFIGFILE}"
@@ -130,14 +140,21 @@ if [ "$compileFlag" = true ]; then
       inputs=$(find "$host_bmk_dir"/* -maxdepth 0 ! -executable -o -type d)
       for input in ${inputs[@]}; do
          echo $input
+         echo "cp -rf $input -T $output_dir/$(basename "$input")"
          cp -rf $input -T $output_dir/$(basename "$input")
       done
 
+
+
+      
       if [[ $b == "523.xalancbmk_r" ]]; then
+         echo "find $bmark_base_dir/exe/ -name \"cpuxalan*${CONFIG}-64\""
          target_bin=`find $bmark_base_dir/exe/ -name "cpuxalan*${CONFIG}-64"`
       else
+         echo "find $bmark_base_dir/exe/ -name \"*${b_short_name}*${CONFIG}-64\""
          target_bin=`find $bmark_base_dir/exe/ -name "*${b_short_name}*${CONFIG}-64"`
       fi
+      echo "cp -f ${target_bin} $output_dir/"
       cp -f ${target_bin} $output_dir/
 
       # Generate a run script
@@ -167,6 +184,7 @@ if [ "$compileFlag" = true ]; then
       chmod +x $run_script
    done
    # Copy the master runscript into the overlay directory
+   echo "cp ${build_dir}/../spec17-run-scripts/${suite_type}.sh ${overlay_dir}/${suite_type}/${input_type}"
    cp ${build_dir}/../spec17-run-scripts/${suite_type}.sh ${overlay_dir}/${suite_type}/${input_type}
 
 fi
