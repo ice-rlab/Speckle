@@ -1,145 +1,207 @@
-** SPEC2017 Port **
+**SPEC CPU 2026 Port**
 
-   This branch is a WIP and changes Speckle's usage model. It removes run support,
-   and makes the copy mode the default.
+   This branch is a WIP and changes Speckle's usage model. It removes direct
+   run support, and makes copy mode the default.
 
    Key changes:
    - Host and Target configurations are provided.
-   - A target SPEC2017 build is done to generate target binaries
-   - A host SPEC2017 runsetup is done to complete generate a working directories
+   - A target SPEC CPU 2026 build is done to generate target binaries.
+   - A host SPEC CPU 2026 runsetup is done to generate working directories
      for each benchmark.
-   - The host directory is copyied to the overlay directory, host binaries are replaced
-     with target binaries
-   - A run script(run.sh) is generated that executes all the inputs for the benchmark
-   
-   
+   - The host directory is copied to the overlay directory, and host binaries
+     are replaced with target binaries.
+   - A run script (`run.sh`) is generated that executes all of the inputs for
+     the benchmark.
+
    All of the following sections of the README may be out of date.
 
 **Purpose**
 
-   The goal of this repository is to help you compile and run SPEC. This will
-   NOT verify the output of SPEC.
+   The goal of this repository is to help you compile and run SPEC CPU 2026
+   benchmarks in a portable way. This does NOT produce official, reportable
+   SPEC results, and it does NOT verify benchmark output using the full SPEC
+   reporting infrastructure.
 
 **Requirements**
 
-   - you must have your own copy of SPEC CPU2006 v1.2. 
-   - you must have built the tools in SPEC CPU2006 v1.2 (see below for help). 
-
+   - You must have your own licensed copy of SPEC CPU 2026.
+   - You must have installed SPEC CPU 2026 and built/installed the required
+     SPEC tools for your host system.
+   - You must have a working host compiler configuration.
+   - You must have a working target compiler configuration for the target ISA
+     you want to run, for example RISC-V Linux.
 
 **Details**
 
-   We will compile the binaries "in vivo", calling into the actual SPEC CPU2006
-   directory. Once completed, the binaries are copied into this directory (./build). 
-   
-   The reasoning is that compiling the benchmarks is complicated and difficult (so
-   why redo that effort?), but we want better control over executing the binaries.  Of
-   course, we are forgoing the validation and results building infrastructure of
-   SPEC. 
+   We compile the binaries "in vivo", calling into the actual SPEC CPU 2026
+   directory. Once completed, the binaries and benchmark run directories are
+   copied into a portable output directory.
 
+   The reasoning is that compiling and setting up SPEC benchmarks is complicated
+   and difficult, so we reuse SPEC's own build and runsetup machinery. However,
+   Speckle takes control over packaging and executing the generated benchmark
+   directories. As a result, this flow is useful for architectural simulation
+   and target bring-up, but it should not be treated as a substitute for the
+   official SPEC result-generation flow.
 
 **Setup**
 
-   - set the $SPEC_DIR variable in your environment to point to your copy of CPU2006-1.2.
-   - modify Speckle/riscv.cfg as desired. It will get copied over to
-     $SPEC_DIR/configs when compiling the benchmarks. 
-   - modify the BENCHMARKS variable in gen_binaries.sh as required to set which
-     benchmarks you would like to compile and run.
-   - modify the RUN variable in gen_binaries.sh as required to set how you
-     would like to run the binaries (e.g., RUN="spike pk" to run on the Spike
-     ISA simulator).
+   - Set the `SPEC_26_DIR` variable in your environment to point to your SPEC CPU
+     2026 installation.
 
+         export SPEC_26_DIR=/path/to/cpu2026
+
+   - Modify the host and target config files as desired. For example:
+
+         Speckle/host_clang.cfg
+         Speckle/host_gcc.cfg
+         Speckle/riscv_clang.cfg
+         Speckle/riscv_gcc.cfg
+
+     These config files will be copied into:
+
+         $SPEC_26_DIR/config/
+
+   - Modify the benchmark list as required to choose which SPEC CPU 2026
+     benchmarks or suites you would like to build.
+
+   - SPEC CPU 2026 suite names include:
+
+         intspeed
+         fpspeed
+         intrate
+         fprate
+         specspeed
+         specrate
+         all
+
+     `intspeed` and `fpspeed` are speed suites and run one copy of each
+     benchmark. `intrate` and `fprate` are throughput suites and can run
+     multiple concurrent copies. SPEC CPU 2026 contains 52 benchmarks across
+     these four suites. :contentReference[oaicite:1]{index=1}
 
 **To compile binaries**
 
         ./gen_binaries.sh --compile
 
-   You only need to compile SPEC once for a given SPEC input ("test", "train",
-   "ref"). It should take about a minute. 
+   You only need to compile SPEC once for a given config, benchmark set, tuning
+   level, and input size.
 
+   Example underlying SPEC command:
+
+        cd $SPEC_26_DIR
+        runcpu --config=riscv_clang.cfg --action=build 723.llvm_r
+
+   Or for a full suite:
+
+        cd $SPEC_26_DIR
+        runcpu --config=riscv_clang.cfg --action=build intspeed
+
+**To generate portable benchmark directories**
+
+   By default, this SPEC CPU 2026 port uses copy mode. The flow performs a host
+   runsetup, copies the generated benchmark directories into the overlay/output
+   directory, and replaces host binaries with target binaries.
+
+        ./gen_binaries.sh --compile --copy
+
+   The generated output directory will contain benchmark inputs, target
+   binaries, command files, and a generated `run.sh` script.
+
+   Modify the generated `run.sh` script as required to run the benchmarks in
+   your target environment.
 
 **To run binaries**
 
-        ./gen_binaries.sh --run
-        
-   However, this only runs the binaries as specified by the $RUN variable in 
-   gen_binaries.sh, and it is running them via the symlinked directories in build/.
+        ./run.sh
 
-**Building (and running) the binaries from a portable directory**
+   Or, if using a simulator or proxy kernel:
 
-   By default, benchmarks are compiled and then symlinked into build/. However,
-   for portability reasons, you can use: 
-   
-         ./gen_binaries.sh --compile --copy
-   
-   This will copy all the input files and binaries into a new directory (named after 
-   your CONFIG file and the INPUT size). This directory will contain a run.sh script 
-   and the commands/ directory needed to run SPEC anywhere!
-   
-   Modify the generated "./${CONFIG}-spec-{$INPUT}/run.sh" script as required to 
-   run the binaries in your new environment.  
+        RUN="qemu-riscv64 -L /path/to/sysroot" ./run.sh
+
+        RUN="spike pk" ./run.sh
+
+   The exact command depends on whether the target binaries are Linux user
+   binaries, bare-metal binaries, proxy-kernel binaries, or full-system images.
 
 **To run binaries with metrics**
-In addition to directly running the benchmarks, there are also suite-specific
-scripts that collect performance metrics and configure tests. These will be
-available in build/. To run (for example) intspeed for the perl benchmark with
-one thread:
 
-    ./intspeed.sh 600.perlbench_s --threads 1
+   In addition to directly running benchmarks, suite-specific helper scripts may
+   be generated to collect performance metrics and configure runs.
 
-Three outputs will be available in ~/outputs:
-   - BENCHNAME.out: stdout for the benchmark
-   - BENCHNAME.err: stderr for the benchmark
-   - BENCHNAME.csv: csv-formatted metrics
+   Example: run an integer speed benchmark with one thread:
+
+        ./intspeed.sh 723.llvm_r --threads 1
+
+   Example: run an integer rate benchmark with multiple copies:
+
+        ./intrate.sh 721.gcc_r --copies 4
+
+   Outputs will be available in:
+
+         ~/outputs
+
+      Typical outputs:
+
+      - `BENCHNAME.out`: stdout for the benchmark
+      - `BENCHNAME.err`: stderr for the benchmark
+      - `BENCHNAME.csv`: csv-formatted metrics
+
+   **SPEC CPU 2026 Notes**
+
+   SPEC CPU 2026 uses the `runcpu` command as the primary build/run interface.
+   Example official-style commands include building a benchmark with
+   `--action=build`, running speed benchmarks with `--threads`, and running rate
+   benchmarks with `--copies`. :contentReference[oaicite:2]{index=2}
+
+   SPEC CPU 2026 has higher system requirements than older SPEC suites. The
+   official requirements list 64 GB physical memory for SPECspeed, 2 GB per copy
+   for SPECrate, and a recommended 1 TB of disk space for a full installation and
+   runs, though smaller minimized flows are possible. :contentReference[oaicite:3]{index=3}
 
 **TODO**
-   
-   - add in training input set
-   - provide input parameter control over the type and set of SPEC benchmarks built
-      (e.g., currently requires manual hacking to build SPECInt vs SPECFP)
-   - store output generated by SPEC into a separate /output directory
 
+   - Add training input set support.
+   - Add command-line input controls for benchmark suite selection:
+       - `intspeed`
+       - `fpspeed`
+       - `intrate`
+       - `fprate`
+       - individual benchmark names
+   - Add explicit support for SPEC CPU 2026 rate copies.
+   - Store generated benchmark output into a separate `/output` directory.
+   - Add better support for simulator-specific launch commands.
+   - Add optional validation hooks for checking benchmark output outside the
+     official SPEC reporting flow.
 
 **Known Issues**
 
-   - Currently, the riscv-pk does not support one of the perlbench.test workloads.
-       This is because it calls the fork syscall, which is not supported by riscv-pk.
-   - Currently, the riscv-pk exhibits errors on some of the reference input sets 
-       (it is reccommended that you use Linux instead).
-
+   - This flow does not generate official reportable SPEC CPU 2026 results.
+   - Some SPEC CPU 2026 workloads may be too large for practical RTL simulation.
+   - Some benchmarks may require Linux system-call support and may not work under
+     simple proxy-kernel or bare-metal environments.
+   - Rate benchmarks may require substantial disk and memory when running
+     multiple copies.
+   - Target binaries and host run directories must match the same benchmark,
+     input set, tuning level, and config assumptions.
 
 **Building SPEC Tools**
 
-   These are the instructions that I had to follow to build the CPU2006 v1.2
-   tools from scratch on Intel amd64 machines running Ubuntu.
+   These are the general steps for installing SPEC CPU 2026 tools on the host
+   machine. Refer to the official SPEC CPU 2026 documentation for the exact
+   supported host/toolchain requirements.
 
-   First, you can try:
+   First, try:
 
-        cd $SPEC_DIR/
+        cd $SPEC_26_DIR
         ./install.sh
 
-   Hopefully that works. 
-   
-**Building SPEC Tools: The Hard Way**
+   After installation, verify that `runcpu` works:
 
-   If the Easy Way does not work, you can also try installing the tools from
-   scratch.  What follows is a method that worked for me.
-   
-   Begin by creating a script (my_setup.sh) in cpu2006-1.2/tools/src with the
-   following code:
+        cd $SPEC_26_DIR
+        source shrc
+        runcpu --help
 
-        #!/bin/bash
-        PERLFLAGS=-Uplibpth=
-        for i in `gcc -print-search-dirs | grep libraries | cut -f2- -d= | tr ':' '\n' | grep -v /gcc`; do
-            PERLFLAGS="$PERLFLAGS -Aplibpth=$i"
-        done
-        export PERLFLAGS
-        echo $PERLFLAGS
-        export PATH=$PATH:/usr/local/sbin:/usr/sbin:/sbin:/usr/local/bin:/usr/bin:/bin
+   Then test a small build:
 
-   Then:
-
-        cd cpu2006-1.2/tools/src
-        source my_setup.sh
-        ./buildtools
-
-
+        runcpu --config=host_clang.cfg --action=build 801.xz_s
